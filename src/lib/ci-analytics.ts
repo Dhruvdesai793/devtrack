@@ -33,6 +33,7 @@ const RESULT_CONCLUSIONS = new Set([
   "timed_out",
   "startup_failure",
 ]);
+const MAX_WORKFLOW_RUN_PAGES = 3;
 
 function toIsoDate(daysAgo: number): string {
   const d = new Date();
@@ -116,7 +117,9 @@ export async function fetchCIAnalyticsForAccount(
         let nextUrl: string | null =
           `${GITHUB_API}/repos/${repo.name}/actions/runs?per_page=100&created=>=${toIsoDate(30)}`;
         const repoRuns: WorkflowRun[] = [];
-        while (nextUrl) {
+        let pagesFetched = 0;
+        while (nextUrl && pagesFetched < MAX_WORKFLOW_RUN_PAGES) {
+          pagesFetched++;
           const res = await githubRequest(nextUrl, {
             headers: {
               Authorization: `Bearer ${token}`,

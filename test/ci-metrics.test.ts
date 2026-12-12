@@ -87,7 +87,7 @@ describe("CI Metrics Route Helpers", () => {
       expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
-    it("aggregates workflow runs from every Actions API page", async () => {
+    it("aggregates runs across pages but caps requests at three per repo", async () => {
       const requestUrls: string[] = [];
       const mockFetch = vi.fn().mockImplementation((url: string) => {
         if (url.includes("/search/commits")) {
@@ -105,19 +105,19 @@ describe("CI Metrics Route Helpers", () => {
           });
         }
         requestUrls.push(url);
-        const secondPage = url.includes("page=2");
+        const page = Number(new URL(url).searchParams.get("page") ?? "1");
         return Promise.resolve({
           ok: true,
           headers: {
             get: (name: string) =>
-              name === "Link" && !secondPage
-                ? '<https://api.github.com/repos/user/repo-a/actions/runs?per_page=100&page=2>; rel="next", <https://api.github.com/repos/user/repo-a/actions/runs?per_page=100&page=2>; rel="last"'
+              name === "Link" && page < 4
+                ? `<https://api.github.com/repos/user/repo-a/actions/runs?per_page=100&page=${page + 1}>; rel="next", <https://api.github.com/repos/user/repo-a/actions/runs?per_page=100&page=4>; rel="last"`
                 : null,
           },
           json: async () => ({
             workflow_runs: [
               {
-                conclusion: secondPage ? "failure" : "success",
+                conclusion: page === 1 ? "success" : "failure",
                 created_at: "2026-05-20T10:00:00Z",
                 name: "CI",
                 updated_at: "2026-05-20T10:05:00Z",
@@ -130,10 +130,11 @@ describe("CI Metrics Route Helpers", () => {
 
       const result = await fetchCIAnalyticsForAccount("fake-token", "user");
 
-      expect(requestUrls).toHaveLength(2);
+      expect(requestUrls).toHaveLength(3);
       expect(requestUrls[1]).toContain("page=2");
-      expect(result.totalRuns).toBe(2);
-      expect(result.successRate).toBe(50);
+      expect(requestUrls[2]).toContain("page=3");
+      expect(result.totalRuns).toBe(3);
+      expect(result.successRate).toBe(33);
     });
 
     it("should only count runs that reached a pass or fail result", async () => {
