@@ -87,6 +87,55 @@ describe("CI Metrics Route Helpers", () => {
       expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
+    it("aggregates workflow runs from every Actions API page", async () => {
+      const requestUrls: string[] = [];
+      const mockFetch = vi.fn().mockImplementation((url: string) => {
+        if (url.includes("/search/commits")) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              items: [
+                {
+                  repository: { full_name: "user/repo-a" },
+                  commit: { author: { date: new Date().toISOString() } },
+                },
+              ],
+              total_count: 1,
+            }),
+          });
+        }
+        requestUrls.push(url);
+        const secondPage = url.includes("page=2");
+        return Promise.resolve({
+          ok: true,
+          headers: {
+            get: (name: string) =>
+              name === "Link" && !secondPage
+                ? '<https://api.github.com/repos/user/repo-a/actions/runs?per_page=100&page=2>; rel="next", <https://api.github.com/repos/user/repo-a/actions/runs?per_page=100&page=2>; rel="last"'
+                : null,
+          },
+          json: async () => ({
+            workflow_runs: [
+              {
+                conclusion: secondPage ? "failure" : "success",
+                created_at: "2026-05-20T10:00:00Z",
+                name: "CI",
+                updated_at: "2026-05-20T10:05:00Z",
+              },
+            ],
+          }),
+        });
+      });
+      vi.stubGlobal("fetch", mockFetch);
+
+      const result = await fetchCIAnalyticsForAccount("fake-token", "user");
+
+      expect(requestUrls).toHaveLength(2);
+      expect(requestUrls[1]).toContain("page=2");
+      expect(result.totalRuns).toBe(2);
+      expect(result.successRate).toBe(50);
+    });
+
     it("should only count runs that reached a pass or fail result", async () => {
       const run = (conclusion: string, name: string, minutes: number) => ({
         conclusion,
