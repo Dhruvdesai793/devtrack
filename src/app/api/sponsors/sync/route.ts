@@ -15,7 +15,10 @@ export async function GET(req: Request) {
 
   const token = process.env.GITHUB_TOKEN;
   if (!token) {
-    return NextResponse.json({ error: "No GitHub token configured" }, { status: 500 });
+    return NextResponse.json(
+      { error: "No GitHub token configured" },
+      { status: 500 }
+    );
   }
 
   const targetOwner = "Priyanshu-byte-coder";
@@ -28,16 +31,21 @@ export async function GET(req: Request) {
       const lastSyncTime = new Date(lastSyncedAt).getTime();
       const currentSyncTime = new Date(currentTimestamp).getTime();
 
-      if (!isNaN(lastSyncTime) && (currentSyncTime - lastSyncTime < syncThresholdMs)) {
+      if (
+        !isNaN(lastSyncTime) &&
+        currentSyncTime - lastSyncTime < syncThresholdMs
+      ) {
         return NextResponse.json({
           success: true,
           isIncremental: true,
           message: "Data synchronization skipped. Checkpoint is up to date.",
-          synchronizedAt: currentTimestamp
+          synchronizedAt: currentTimestamp,
         });
       }
     } catch (e) {
-      console.warn("Invalid lastSyncedAt timestamp parameter provided, falling back to full baseline pass.");
+      console.warn(
+        "Invalid lastSyncedAt timestamp parameter provided, falling back to full baseline pass."
+      );
     }
   }
 
@@ -45,7 +53,7 @@ export async function GET(req: Request) {
     const query = `
       query {
         user(login: "${targetOwner}") {
-          sponsorshipsAsMaintainer(first: 100) {
+          sponsorshipsAsMaintainer(first: 100, includePrivate: true) {
             nodes {
               sponsorEntity {
                 ... on User {
@@ -80,12 +88,18 @@ export async function GET(req: Request) {
 
     if (errors && errors.length > 0) {
       console.error("GraphQL errors:", errors);
-      return NextResponse.json({ error: "GraphQL query failed" }, { status: 502 });
+      return NextResponse.json(
+        { error: "GraphQL query failed" },
+        { status: 502 }
+      );
     }
 
     if (!data || !data.user) {
       console.error("GraphQL returned empty data or null user");
-      return NextResponse.json({ error: "GraphQL query returned no user data" }, { status: 502 });
+      return NextResponse.json(
+        { error: "GraphQL query returned no user data" },
+        { status: 502 }
+      );
     }
 
     const sponsorLogins: string[] = [];
@@ -114,8 +128,12 @@ export async function GET(req: Request) {
     );
     const newLogins = new Set<string>(sponsorLogins);
 
-    const toRemove = [...currentLogins].filter((login: string) => !newLogins.has(login));
-    const toAdd = [...newLogins].filter((login: string) => !currentLogins.has(login));
+    const toRemove = [...currentLogins].filter(
+      (login: string) => !newLogins.has(login)
+    );
+    const toAdd = [...newLogins].filter(
+      (login: string) => !currentLogins.has(login)
+    );
 
     let updatesCount = 0;
 
@@ -151,14 +169,16 @@ export async function GET(req: Request) {
       updatesCount,
       sponsorCount: sponsorLogins.length,
       synchronizedAt: currentTimestamp,
-      sponsors: sponsorLogins
+      sponsors: sponsorLogins,
     });
   } catch (error) {
     const githubLimit = githubRateLimitResponse(error);
     if (githubLimit) return githubLimit;
 
     console.error("Error in sponsors sync:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
   }
 }
-

@@ -114,7 +114,9 @@ describe("GET /api/sponsors/sync - authentication (#1657)", () => {
     vi.stubEnv("NODE_ENV", "development");
     mocks.fetch.mockResolvedValue({
       ok: true,
-      json: async () => ({ data: { user: { sponsorshipsAsMaintainer: { nodes: [] } } } }),
+      json: async () => ({
+        data: { user: { sponsorshipsAsMaintainer: { nodes: [] } } },
+      }),
     });
     setupSupabase([]);
     const res = await GET(authedRequest());
@@ -177,5 +179,21 @@ describe("GET /api/sponsors/sync - authentication (#1657)", () => {
     expect(body.success).toBe(true);
     expect(body.sponsorCount).toBe(2);
     expect(body.sponsors).toEqual(expect.arrayContaining(["alice", "bob"]));
+  });
+
+  it("includes private sponsorships in the sync query", async () => {
+    mocks.fetch.mockResolvedValue(
+      graphqlResponse([{ login: "private-sponsor" }])
+    );
+    setupSupabase([]);
+
+    const res = await GET(authedRequest());
+
+    expect(res.status).toBe(200);
+    const [, request] = mocks.fetch.mock.calls[0];
+    expect(JSON.parse(request.body).query).toContain(
+      "sponsorshipsAsMaintainer(first: 100, includePrivate: true)"
+    );
+    expect((await res.json()).sponsors).toContain("private-sponsor");
   });
 });
